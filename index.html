@@ -170,6 +170,37 @@ button.primary:hover { background: #388bfd; }
 .explanation .op-name { color: #f0883e; font-weight: bold; }
 .explanation .phase { color: #3fb950; font-size: 0.75rem; display: block; margin-bottom: 0.2rem; }
 
+.details {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: #8b949e;
+}
+.details-title { color: #3fb950; font-weight: bold; margin-bottom: 0.2rem; }
+.details b { color: #f0883e; }
+
+.chunk-bar { display: flex; gap: 2px; margin: 0.3rem 0; }
+.chunk-seg { height: 6px; flex: 1; border-radius: 2px; background: #21262d; }
+.chunk-seg.done { background: #3fb950; }
+.chunk-seg.current { background: #f0883e; }
+
+.bit-row { display: flex; gap: 3px; margin: 0.25rem 0; }
+.bit-box {
+  width: 24px; height: 24px; border-radius: 3px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.75rem; font-weight: bold;
+  background: #21262d; border: 1px solid #30363d; color: #8b949e;
+}
+.bit-box.active { background: #1f6feb; border-color: #388bfd; color: #fff; }
+.bit-box.set    { background: #3fb950; border-color: #3fb950; color: #fff; }
+.bit-label { font-size: 0.6rem; color: #484f58; text-align: center; }
+
+.rank-label { font-size: 0.55rem; opacity: 0.75; line-height: 1; }
+.stack-item.in-chunk { outline: 2px solid #f0883e; outline-offset: -1px; }
+
 .speed-row {
   display: flex;
   align-items: center;
@@ -226,6 +257,7 @@ button.primary:hover { background: #388bfd; }
       <span>fast</span>
     </div>
     <div class="explanation" id="explanation">—</div>
+    <div class="details" id="details"></div>
   </div>
 
   <div class="stack-col">
@@ -252,7 +284,7 @@ function valueColor(value) {
 }
 
 // ── Render ────────────────────────────────────────────────────────────────────
-function renderStack(elementId, arr) {
+function renderStack(elementId, arr, step) {
   const container = document.getElementById(elementId);
   container.innerHTML = '';
 
@@ -262,9 +294,10 @@ function renderStack(elementId, arr) {
   }
 
   const n = allValues.length;
-  const itemH = n <= 10 ? 34 : n <= 20 ? 22 : n <= 50 ? 12 : 5;
+  const showRanks = n <= 20 && step && step.rankOf;
+  const itemH = n <= 10 ? (showRanks ? 44 : 34) : n <= 20 ? (showRanks ? 30 : 22) : n <= 50 ? 12 : 5;
   const showLabel = n <= 50;
-  const fontSize = n <= 10 ? '0.95rem' : '0.75rem';
+  const fontSize = n <= 10 ? '0.9rem' : '0.75rem';
 
   arr.forEach(val => {
     const el = document.createElement('div');
@@ -272,7 +305,21 @@ function renderStack(elementId, arr) {
     el.style.height = itemH + 'px';
     el.style.fontSize = fontSize;
     el.style.background = valueColor(val);
-    if (showLabel) el.textContent = val;
+
+    // Highlight elements belonging to the current chunk.
+    const rank = step && step.rankOf ? step.rankOf[val] : null;
+    if (rank !== null && step.chunkStart !== undefined &&
+        rank >= step.chunkStart && rank <= step.chunkEnd)
+      el.classList.add('in-chunk');
+
+    if (showLabel) {
+      if (showRanks && rank !== null) {
+        el.style.flexDirection = 'column';
+        el.innerHTML = `<span>${val}</span><span class="rank-label">[${rank}]</span>`;
+      } else {
+        el.textContent = val;
+      }
+    }
     container.appendChild(el);
   });
 }
@@ -281,8 +328,8 @@ function render() {
   if (!steps.length) return;
   const step = steps[currentStep];
 
-  renderStack('stackA', step.a);
-  renderStack('stackB', step.b);
+  renderStack('stackA', step.a, step);
+  renderStack('stackB', step.b, step);
 
   document.getElementById('opDisplay').textContent = step.op === 'start' ? '—' : step.op;
   document.getElementById('stepInfo').textContent =
@@ -290,6 +337,7 @@ function render() {
   document.getElementById('progressFill').style.width =
     steps.length <= 1 ? '0%' : `${(currentStep / (steps.length - 1)) * 100}%`;
   document.getElementById('explanation').innerHTML = buildExplanation(step);
+  document.getElementById('details').innerHTML = buildDetails(step);
 }
 
 function buildExplanation(step) {
@@ -311,6 +359,71 @@ function buildExplanation(step) {
 
   const noteHtml = step.note ? `<br><span style="color:#58a6ff">${step.note}</span>` : '';
   return `${phaseHtml}<span class="op-name">${step.op}</span> — ${desc}${noteHtml}`;
+}
+
+function buildDetails(step) {
+  // ── Chunk sort details ────────────────────────────────────────────────────
+  if (step.chunkNum !== undefined) {
+    const segs = Array.from({ length: step.totalChunks }, (_, i) => {
+      if (i < step.chunkNum - 1) return '<div class="chunk-seg done"></div>';
+      if (i === step.chunkNum - 1) return '<div class="chunk-seg current"></div>';
+      return '<div class="chunk-seg"></div>';
+    }).join('');
+
+    let html = `
+      <div class="details-title">chunk ${step.chunkNum} / ${step.totalChunks}
+        &nbsp;·&nbsp; ranks ${step.chunkStart}–${step.chunkEnd}
+        ${step.chunkStart !== undefined ? `&nbsp;·&nbsp; <span style="color:#f0883e">■</span> = in this chunk` : ''}
+      </div>
+      <div class="chunk-bar">${segs}</div>`;
+
+    if (step.elementRank !== undefined && step.elementPos !== undefined) {
+      const fwd = step.elementPos;
+      const bwd = step.stackSize - step.elementPos;
+      const dir = fwd <= bwd
+        ? `${fwd} step${fwd !== 1 ? 's' : ''} forward (ra)`
+        : `${bwd} step${bwd !== 1 ? 's' : ''} backward (rra)`;
+      html += `<div>element rank <b>${step.elementRank}</b> at position ${step.elementPos} → rotate ${dir}</div>`;
+    }
+
+    if (step.willSink !== undefined) {
+      const mid = Math.floor((step.chunkStart + step.chunkEnd) / 2);
+      html += `<div>rank ${step.elementRank} ${step.willSink ? '&lt;' : '≥'} midpoint ${mid}
+        → ${step.willSink ? 'rb: sinks to bottom of B (lower half)' : 'stays near top of B (upper half)'}</div>`;
+    }
+
+    return html;
+  }
+
+  // ── Radix sort details ────────────────────────────────────────────────────
+  if (step.currentBit !== undefined) {
+    const bits  = step.totalBits;
+    const rank  = step.currentRank;
+    const bit   = step.currentBit;
+
+    let boxesHtml = '', labelsHtml = '';
+    for (let b = bits - 1; b >= 0; b--) {
+      const val = rank !== undefined ? (rank >> b) & 1 : null;
+      const cls = b === bit ? 'active' : (val ? 'set' : '');
+      boxesHtml  += `<div class="bit-box ${cls}">${val !== null ? val : '?'}</div>`;
+      labelsHtml += `<div class="bit-box bit-label" style="background:none;border:none">b${b}</div>`;
+    }
+
+    let html = `<div class="details-title">bit ${bit} of ${bits - 1}</div>`;
+    if (rank !== undefined) {
+      html += `
+        <div>rank <b>${rank}</b> in binary (MSB → LSB):</div>
+        <div class="bit-row">${boxesHtml}</div>
+        <div class="bit-row">${labelsHtml}</div>
+        <div style="margin-top:0.2rem">
+          bit ${bit} = <b>${step.bitValue}</b>
+          → ${step.bitValue ? 'ra: stays in A (bit = 1)' : 'pb: pushed to B (bit = 0)'}
+        </div>`;
+    }
+    return html;
+  }
+
+  return '';
 }
 
 // ── Navigation ────────────────────────────────────────────────────────────────
@@ -360,10 +473,14 @@ class Sim {
     this.steps = [{ op: 'start', a: [...values], b: [], phase: null, note: null }];
     this._phase = null;
     this._note = null;
+    this._info  = {};   // persistent per-algorithm metadata, merged into every step
   }
 
   setPhase(p) { this._phase = p; }
   setNote(n)  { this._note = n; }
+  // setInfo merges fields that persist until clearInfo() or overwritten.
+  setInfo(obj) { Object.assign(this._info, obj); }
+  clearInfo()  { this._info = {}; }
 
   _record(op) {
     this.steps.push({
@@ -372,8 +489,9 @@ class Sim {
       b: [...this.b],
       phase: this._phase,
       note: this._note,
+      ...this._info,
     });
-    this._note = null; // notes are one-shot
+    this._note = null; // notes are one-shot; info persists until clearInfo()
   }
 
   sa()  { if (this.a.length >= 2) [this.a[0], this.a[1]] = [this.a[1], this.a[0]]; this._record('sa'); }
@@ -471,59 +589,66 @@ function ftSqrt(n) {
 
 function algoChunkSort(sim) {
   const size = sim.a.length;
-  // Build a fixed rank map from the initial order of A.
   const sorted = [...sim.a].sort((a, b) => a - b);
   const rankOf = new Map(sorted.map((v, i) => [v, i]));
+  // Only embed rankOf in steps for small inputs — large inputs would bloat memory.
+  const rankOfObj = size <= 100 ? Object.fromEntries(rankOf) : undefined;
 
   const chunks = Math.max(1, ftSqrt(size));
   const chunkSize = Math.floor(size / chunks);
 
   function aRanks() { return sim.a.map(v => rankOf.get(v)); }
   function bRanks() { return sim.b.map(v => rankOf.get(v)); }
-
-  function hasInRange(ranks, start, end) {
-    return ranks.some(r => r >= start && r <= end);
-  }
-
-  function firstInRange(ranks, start, end) {
-    for (let i = 0; i < ranks.length; i++)
-      if (ranks[i] >= start && ranks[i] <= end) return i;
+  function hasInRange(ranks, s, e) { return ranks.some(r => r >= s && r <= e); }
+  function firstInRange(ranks, s, e) {
+    for (let i = 0; i < ranks.length; i++) if (ranks[i] >= s && ranks[i] <= e) return i;
     return -1;
   }
 
-  // Phase 1: push all elements to B, chunk by chunk.
+  // Phase 1: push to B chunk by chunk.
   for (let chunk = 0; chunk < chunks; chunk++) {
     const start = chunk * chunkSize;
     const end = chunk === chunks - 1 ? size - 1 : (chunk + 1) * chunkSize - 1;
     sim.setPhase(`chunk ${chunk + 1}/${chunks} (ranks ${start}–${end})`);
+    sim.setInfo({ rankOf: rankOfObj, chunkNum: chunk + 1, totalChunks: chunks, chunkStart: start, chunkEnd: end });
 
     let ar = aRanks();
     while (hasInRange(ar, start, end)) {
       const pos = firstInRange(ar, start, end);
+      const mid = Math.floor((start + end) / 2);
+
+      // Tag the rotation steps with element info so the details panel shows context.
+      sim.setInfo({ elementRank: ar[pos], elementPos: pos, stackSize: sim.a.length, willSink: undefined });
       sim.setNote(`rank ${ar[pos]} at position ${pos}`);
       rotateAToTop(sim, pos);
+
+      // pb: clear element position info (it's now at top, position is 0).
+      sim.setInfo({ elementPos: 0, stackSize: sim.a.length });
       sim.pb();
 
-      // Sink lower-ranked elements in B so higher ranks stay near the top.
+      // Optionally sink the pushed element in B.
       const br = bRanks();
-      if (br[0] < Math.floor((start + end) / 2)) sim.rb();
+      const willSink = br[0] < mid;
+      sim.setInfo({ willSink, elementRank: br[0] });
+      if (willSink) sim.rb();
+      sim.setInfo({ willSink: undefined, elementRank: undefined, elementPos: undefined });
 
       ar = aRanks();
     }
   }
 
-  // Phase 2: pull back from B, always taking the highest rank first.
-  sim.setPhase('push back (highest rank first)');
+  // Phase 2: pull back from B, highest rank first.
+  sim.clearInfo();
+  sim.setPhase('push back — highest rank first');
   while (sim.b.length > 0) {
     const br = bRanks();
     let maxR = br[0], maxPos = 0;
-    for (let i = 1; i < br.length; i++)
-      if (br[i] > maxR) { maxR = br[i]; maxPos = i; }
-
+    for (let i = 1; i < br.length; i++) if (br[i] > maxR) { maxR = br[i]; maxPos = i; }
     sim.setNote(`highest rank ${maxR} at position ${maxPos}`);
     rotateBToTop(sim, maxPos);
     sim.pa();
   }
+  sim.clearInfo();
 }
 
 // ── Radix sort ────────────────────────────────────────────────────────────────
@@ -537,17 +662,22 @@ function algoRadixSort(sim) {
 
   for (let bit = 0; bit < bits; bit++) {
     sim.setPhase(`bit ${bit} of ${bits - 1}`);
+    sim.setInfo({ currentBit: bit, totalBits: bits });
     let pushed = 0;
     for (let i = 0; i < size; i++) {
       const rank = rankOf.get(sim.a[0]);
       const bitVal = (rank >> bit) & 1;
+      // Tag each ra/pb with the rank and bit being examined.
+      sim.setInfo({ currentRank: rank, bitValue: bitVal });
       sim.setNote(`rank ${rank} → bit ${bit} = ${bitVal} → ${bitVal ? 'ra (stay)' : 'pb (push)'}`);
       if (bitVal) sim.ra();
       else { sim.pb(); pushed++; }
     }
+    sim.setInfo({ currentRank: undefined, bitValue: undefined });
     sim.setPhase(`bit ${bit} — push back`);
     for (let i = 0; i < pushed; i++) sim.pa();
   }
+  sim.clearInfo();
 }
 
 // ── UI ────────────────────────────────────────────────────────────────────────
