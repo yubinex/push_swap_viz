@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>push_swap visualizer</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #0d1117;
+  color: #e6edf3;
+  font-family: 'Courier New', monospace;
+  min-height: 100vh;
+  padding: 1rem;
+}
+
+h1 {
+  text-align: center;
+  font-size: 1.4rem;
+  margin-bottom: 1rem;
+  color: #58a6ff;
+  letter-spacing: 0.05em;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  align-items: center;
+}
+
+#numInput {
+  flex: 1;
+  min-width: 120px;
+  background: #161b22;
+  border: 1px solid #30363d;
+  color: #e6edf3;
+  padding: 0.5rem;
+  border-radius: 4px;
+  font-family: monospace;
+  font-size: 0.9rem;
+}
+
+button, select {
+  background: #21262d;
+  border: 1px solid #30363d;
+  color: #e6edf3;
+  padding: 0.45rem 0.7rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: monospace;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+button:hover, select:hover { background: #30363d; }
+button.primary { background: #1f6feb; border-color: #388bfd; }
+button.primary:hover { background: #388bfd; }
+
+.main {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+}
+
+.stack-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-width: 70px;
+}
+
+.stack-label {
+  font-size: 1.1rem;
+  font-weight: bold;
+  margin-bottom: 0.4rem;
+  color: #58a6ff;
+}
+
+.stack-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 180px;
+}
+
+.stack-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  font-weight: bold;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+  transition: background 0.1s;
+  overflow: hidden;
+}
+
+.stack-empty {
+  color: #484f58;
+  text-align: center;
+  padding: 1.5rem 0;
+  font-size: 0.8rem;
+  border: 1px dashed #30363d;
+  border-radius: 4px;
+}
+
+.info-panel {
+  flex: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 160px;
+}
+
+.op-display {
+  text-align: center;
+  font-size: 1.8rem;
+  font-weight: bold;
+  padding: 0.4rem;
+  border-radius: 4px;
+  background: #161b22;
+  border: 1px solid #30363d;
+  min-height: 2.8rem;
+  color: #f0883e;
+  letter-spacing: 0.05em;
+}
+
+.step-info {
+  text-align: center;
+  color: #8b949e;
+  font-size: 0.8rem;
+}
+
+.progress-bar {
+  height: 3px;
+  background: #21262d;
+  border-radius: 2px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: #1f6feb;
+  transition: width 0.08s;
+  border-radius: 2px;
+}
+
+.step-controls {
+  display: flex;
+  gap: 0.35rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.step-controls button { font-size: 0.95rem; padding: 0.4rem 0.6rem; }
+
+.explanation {
+  background: #161b22;
+  border: 1px solid #30363d;
+  border-radius: 4px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: #8b949e;
+  min-height: 2.5rem;
+}
+
+.explanation .op-name { color: #f0883e; font-weight: bold; }
+.explanation .phase { color: #3fb950; font-size: 0.75rem; display: block; margin-bottom: 0.2rem; }
+
+.speed-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: #8b949e;
+}
+#speedSlider { flex: 1; accent-color: #1f6feb; }
+
+@media (max-width: 500px) {
+  h1 { font-size: 1.1rem; }
+  .op-display { font-size: 1.4rem; }
+}
+</style>
+</head>
+<body>
+
+<h1>push_swap visualizer</h1>
+
+<div class="controls">
+  <input type="text" id="numInput" placeholder="5 3 1 4 2" />
+  <button onclick="randomize(5)">rnd 5</button>
+  <button onclick="randomize(10)">rnd 10</button>
+  <button onclick="randomize(100)">rnd 100</button>
+  <select id="algoSelect">
+    <option value="tiny">sort tiny (≤5)</option>
+    <option value="bubble">bubble sort</option>
+    <option value="chunk">chunk sort</option>
+    <option value="radix">radix sort</option>
+  </select>
+  <button class="primary" onclick="runAlgorithm()">▶ run</button>
+</div>
+
+<div class="main">
+  <div class="stack-col">
+    <div class="stack-label">A</div>
+    <div class="stack-items" id="stackA"></div>
+  </div>
+
+  <div class="info-panel">
+    <div class="op-display" id="opDisplay">—</div>
+    <div class="step-info" id="stepInfo">enter numbers and click run</div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    <div class="step-controls">
+      <button onclick="goTo(0)" title="start">⏮</button>
+      <button onclick="goTo(currentStep - 1)" title="back">◀</button>
+      <button onclick="goTo(currentStep + 1)" title="forward">▶</button>
+      <button onclick="goTo(steps.length - 1)" title="end">⏭</button>
+      <button onclick="togglePlay()" id="playBtn">⏵ play</button>
+    </div>
+    <div class="speed-row">
+      <span>slow</span>
+      <input type="range" id="speedSlider" min="1" max="10" value="5" />
+      <span>fast</span>
+    </div>
+    <div class="explanation" id="explanation">—</div>
+  </div>
+
+  <div class="stack-col">
+    <div class="stack-label">B</div>
+    <div class="stack-items" id="stackB"></div>
+  </div>
+</div>
+
+<script>
+// ── Global state ──────────────────────────────────────────────────────────────
+let steps = [];
+let currentStep = 0;
+let playInterval = null;
+let allValues = [];
+
+// ── Colors ────────────────────────────────────────────────────────────────────
+// Smallest value → blue (hue 220), largest → red (hue 0).
+function valueColor(value) {
+  const sorted = [...new Set(allValues)].sort((a, b) => a - b);
+  const rank = sorted.indexOf(value);
+  const t = sorted.length <= 1 ? 0.5 : rank / (sorted.length - 1);
+  const hue = Math.round(220 - t * 220);
+  return `hsl(${hue}, 65%, 52%)`;
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function renderStack(elementId, arr) {
+  const container = document.getElementById(elementId);
+  container.innerHTML = '';
+
+  if (!arr || arr.length === 0) {
+    container.innerHTML = '<div class="stack-empty">empty</div>';
+    return;
+  }
+
+  const n = allValues.length;
+  const itemH = n <= 10 ? 34 : n <= 20 ? 22 : n <= 50 ? 12 : 5;
+  const showLabel = n <= 50;
+  const fontSize = n <= 10 ? '0.95rem' : '0.75rem';
+
+  arr.forEach(val => {
+    const el = document.createElement('div');
+    el.className = 'stack-item';
+    el.style.height = itemH + 'px';
+    el.style.fontSize = fontSize;
+    el.style.background = valueColor(val);
+    if (showLabel) el.textContent = val;
+    container.appendChild(el);
+  });
+}
+
+function render() {
+  if (!steps.length) return;
+  const step = steps[currentStep];
+
+  renderStack('stackA', step.a);
+  renderStack('stackB', step.b);
+
+  document.getElementById('opDisplay').textContent = step.op === 'start' ? '—' : step.op;
+  document.getElementById('stepInfo').textContent =
+    `step ${currentStep} / ${steps.length - 1}  ·  total ops: ${steps.length - 1}`;
+  document.getElementById('progressFill').style.width =
+    steps.length <= 1 ? '0%' : `${(currentStep / (steps.length - 1)) * 100}%`;
+  document.getElementById('explanation').innerHTML = buildExplanation(step);
+}
+
+function buildExplanation(step) {
+  if (step.op === 'start') return 'Initial state. Click ▶ or ⏵ play to step through.';
+
+  const phaseHtml = step.phase
+    ? `<span class="phase">phase: ${step.phase}</span>` : '';
+
+  const desc = {
+    sa:  'Swap the top two elements of A.',
+    sb:  'Swap the top two elements of B.',
+    pa:  'Push top of B onto A.',
+    pb:  'Push top of A onto B.',
+    ra:  'Rotate A — top element goes to the bottom.',
+    rb:  'Rotate B — top element goes to the bottom.',
+    rra: 'Reverse rotate A — bottom element comes to the top.',
+    rrb: 'Reverse rotate B — bottom element comes to the top.',
+  }[step.op] || step.op;
+
+  const noteHtml = step.note ? `<br><span style="color:#58a6ff">${step.note}</span>` : '';
+  return `${phaseHtml}<span class="op-name">${step.op}</span> — ${desc}${noteHtml}`;
+}
+
+// ── Navigation ────────────────────────────────────────────────────────────────
+function goTo(i) {
+  if (!steps.length) return;
+  currentStep = Math.max(0, Math.min(steps.length - 1, i));
+  render();
+}
+
+function togglePlay() {
+  const btn = document.getElementById('playBtn');
+  if (playInterval) {
+    clearInterval(playInterval);
+    playInterval = null;
+    btn.textContent = '⏵ play';
+    return;
+  }
+  if (currentStep >= steps.length - 1) goTo(0);
+  btn.textContent = '⏸ pause';
+
+  function tick() {
+    if (currentStep >= steps.length - 1) {
+      clearInterval(playInterval);
+      playInterval = null;
+      btn.textContent = '⏵ play';
+      return;
+    }
+    goTo(currentStep + 1);
+    const speed = parseInt(document.getElementById('speedSlider').value);
+    // speed 1=slow(400ms) to 10=fast(20ms)
+    const delay = Math.round(420 - speed * 40);
+    clearInterval(playInterval);
+    playInterval = setInterval(tick, delay);
+  }
+
+  const speed = parseInt(document.getElementById('speedSlider').value);
+  const delay = Math.round(420 - speed * 40);
+  playInterval = setInterval(tick, delay);
+}
+
+// ── Simulator ─────────────────────────────────────────────────────────────────
+// Stores plain number arrays. Steps record each state after every operation.
+class Sim {
+  constructor(values) {
+    this.a = [...values];
+    this.b = [];
+    this.steps = [{ op: 'start', a: [...values], b: [], phase: null, note: null }];
+    this._phase = null;
+    this._note = null;
+  }
+
+  setPhase(p) { this._phase = p; }
+  setNote(n)  { this._note = n; }
+
+  _record(op) {
+    this.steps.push({
+      op,
+      a: [...this.a],
+      b: [...this.b],
+      phase: this._phase,
+      note: this._note,
+    });
+    this._note = null; // notes are one-shot
+  }
+
+  sa()  { if (this.a.length >= 2) [this.a[0], this.a[1]] = [this.a[1], this.a[0]]; this._record('sa'); }
+  sb()  { if (this.b.length >= 2) [this.b[0], this.b[1]] = [this.b[1], this.b[0]]; this._record('sb'); }
+  pa()  { if (this.b.length)  this.a.unshift(this.b.shift());  this._record('pa'); }
+  pb()  { if (this.a.length)  this.b.unshift(this.a.shift());  this._record('pb'); }
+  ra()  { if (this.a.length > 1) this.a.push(this.a.shift());  this._record('ra'); }
+  rb()  { if (this.b.length > 1) this.b.push(this.b.shift());  this._record('rb'); }
+  rra() { if (this.a.length > 1) this.a.unshift(this.a.pop()); this._record('rra'); }
+  rrb() { if (this.b.length > 1) this.b.unshift(this.b.pop()); this._record('rrb'); }
+}
+
+// ── Helpers used by multiple algorithms ───────────────────────────────────────
+function isSorted(arr) {
+  for (let i = 0; i < arr.length - 1; i++)
+    if (arr[i] > arr[i + 1]) return false;
+  return true;
+}
+
+function findMinPos(arr) {
+  let min = arr[0], pos = 0;
+  for (let i = 1; i < arr.length; i++)
+    if (arr[i] < min) { min = arr[i]; pos = i; }
+  return pos;
+}
+
+// Rotate the element at `pos` in sim.a to the top via shortest path.
+function rotateAToTop(sim, pos) {
+  const size = sim.a.length;
+  if (pos <= Math.floor(size / 2))
+    for (let i = 0; i < pos; i++) sim.ra();
+  else
+    for (let i = 0; i < size - pos; i++) sim.rra();
+}
+
+// Rotate the element at `pos` in sim.b to the top via shortest path.
+function rotateBToTop(sim, pos) {
+  const size = sim.b.length;
+  if (pos <= Math.floor(size / 2))
+    for (let i = 0; i < pos; i++) sim.rb();
+  else
+    for (let i = 0; i < size - pos; i++) sim.rrb();
+}
+
+// ── Sort tiny ─────────────────────────────────────────────────────────────────
+function sort3(sim) {
+  const a = sim.a[0], b = sim.a[1], c = sim.a[2];
+  if (a > b && a > c) sim.ra();      // biggest at top → rotate down
+  else if (b > a && b > c) sim.rra(); // biggest in middle → reverse rotate
+  if (sim.a[0] > sim.a[1]) sim.sa(); // fix top two if needed
+}
+
+function pushMin(sim) {
+  const pos = findMinPos(sim.a);
+  sim.setNote(`minimum ${sim.a[pos]} at position ${pos}`);
+  rotateAToTop(sim, pos);
+  sim.pb();
+}
+
+function algoSortTiny(sim) {
+  sim.setPhase('sort tiny');
+  if (sim.a.length === 2) {
+    if (sim.a[0] > sim.a[1]) sim.sa();
+    return;
+  }
+  if (sim.a.length === 3) { sort3(sim); return; }
+  if (sim.a.length === 5) pushMin(sim); // push 2 smallest for size 5
+  pushMin(sim);                          // push 1 smallest for size 4 (or 2nd for size 5)
+  sort3(sim);
+  sim.setPhase('push back');
+  while (sim.b.length > 0) sim.pa();
+}
+
+// ── Bubble sort ───────────────────────────────────────────────────────────────
+function algoBubbleSort(sim) {
+  const size = sim.a.length;
+  for (let i = 0; i < size - 1; i++) {
+    if (isSorted(sim.a)) break;
+    sim.setPhase(`pass ${i + 1} of ${size - 1}`);
+    for (let j = 0; j < size - i - 1; j++) {
+      if (sim.a[0] > sim.a[1]) sim.sa();
+      sim.ra();
+    }
+    sim.setPhase(`rewind pass ${i + 1}`);
+    for (let j = 0; j < size - i - 1; j++) sim.rra();
+  }
+}
+
+// ── Chunk sort ────────────────────────────────────────────────────────────────
+function ftSqrt(n) {
+  let i = 1;
+  while (i * i <= n) i++;
+  return i - 1;
+}
+
+function algoChunkSort(sim) {
+  const size = sim.a.length;
+  // Build a fixed rank map from the initial order of A.
+  const sorted = [...sim.a].sort((a, b) => a - b);
+  const rankOf = new Map(sorted.map((v, i) => [v, i]));
+
+  const chunks = Math.max(1, ftSqrt(size));
+  const chunkSize = Math.floor(size / chunks);
+
+  function aRanks() { return sim.a.map(v => rankOf.get(v)); }
+  function bRanks() { return sim.b.map(v => rankOf.get(v)); }
+
+  function hasInRange(ranks, start, end) {
+    return ranks.some(r => r >= start && r <= end);
+  }
+
+  function firstInRange(ranks, start, end) {
+    for (let i = 0; i < ranks.length; i++)
+      if (ranks[i] >= start && ranks[i] <= end) return i;
+    return -1;
+  }
+
+  // Phase 1: push all elements to B, chunk by chunk.
+  for (let chunk = 0; chunk < chunks; chunk++) {
+    const start = chunk * chunkSize;
+    const end = chunk === chunks - 1 ? size - 1 : (chunk + 1) * chunkSize - 1;
+    sim.setPhase(`chunk ${chunk + 1}/${chunks} (ranks ${start}–${end})`);
+
+    let ar = aRanks();
+    while (hasInRange(ar, start, end)) {
+      const pos = firstInRange(ar, start, end);
+      sim.setNote(`rank ${ar[pos]} at position ${pos}`);
+      rotateAToTop(sim, pos);
+      sim.pb();
+
+      // Sink lower-ranked elements in B so higher ranks stay near the top.
+      const br = bRanks();
+      if (br[0] < Math.floor((start + end) / 2)) sim.rb();
+
+      ar = aRanks();
+    }
+  }
+
+  // Phase 2: pull back from B, always taking the highest rank first.
+  sim.setPhase('push back (highest rank first)');
+  while (sim.b.length > 0) {
+    const br = bRanks();
+    let maxR = br[0], maxPos = 0;
+    for (let i = 1; i < br.length; i++)
+      if (br[i] > maxR) { maxR = br[i]; maxPos = i; }
+
+    sim.setNote(`highest rank ${maxR} at position ${maxPos}`);
+    rotateBToTop(sim, maxPos);
+    sim.pa();
+  }
+}
+
+// ── Radix sort ────────────────────────────────────────────────────────────────
+function algoRadixSort(sim) {
+  const size = sim.a.length;
+  const sorted = [...sim.a].sort((a, b) => a - b);
+  const rankOf = new Map(sorted.map((v, i) => [v, i]));
+
+  let bits = 0;
+  while ((1 << bits) < size) bits++;
+
+  for (let bit = 0; bit < bits; bit++) {
+    sim.setPhase(`bit ${bit} of ${bits - 1}`);
+    let pushed = 0;
+    for (let i = 0; i < size; i++) {
+      const rank = rankOf.get(sim.a[0]);
+      const bitVal = (rank >> bit) & 1;
+      sim.setNote(`rank ${rank} → bit ${bit} = ${bitVal} → ${bitVal ? 'ra (stay)' : 'pb (push)'}`);
+      if (bitVal) sim.ra();
+      else { sim.pb(); pushed++; }
+    }
+    sim.setPhase(`bit ${bit} — push back`);
+    for (let i = 0; i < pushed; i++) sim.pa();
+  }
+}
+
+// ── UI ────────────────────────────────────────────────────────────────────────
+function randomize(n) {
+  const vals = Array.from({ length: n }, (_, i) => i + 1)
+    .sort(() => Math.random() - 0.5);
+  document.getElementById('numInput').value = vals.join(' ');
+}
+
+function runAlgorithm() {
+  if (playInterval) { clearInterval(playInterval); playInterval = null; document.getElementById('playBtn').textContent = '⏵ play'; }
+
+  const raw = document.getElementById('numInput').value.trim();
+  const values = raw.split(/\s+/).map(Number).filter(n => !isNaN(n));
+
+  if (values.length < 2) { alert('Enter at least 2 numbers.'); return; }
+  if (new Set(values).size !== values.length) { alert('No duplicate values allowed.'); return; }
+  if (values.length > 500) { alert('Max 500 numbers.'); return; }
+
+  allValues = [...values];
+
+  const algo = document.getElementById('algoSelect').value;
+
+  if (algo === 'tiny' && values.length > 5) {
+    alert('Sort tiny only works for 5 or fewer numbers. Switch to bubble, chunk, or radix sort.');
+    return;
+  }
+
+  const sim = new Sim(values);
+  if (algo === 'tiny')   algoSortTiny(sim);
+  else if (algo === 'bubble') algoBubbleSort(sim);
+  else if (algo === 'chunk')  algoChunkSort(sim);
+  else if (algo === 'radix')  algoRadixSort(sim);
+
+  steps = sim.steps;
+  currentStep = 0;
+  render();
+}
+
+// Run on load with default input.
+randomize(5);
+runAlgorithm();
+</script>
+</body>
+</html>
