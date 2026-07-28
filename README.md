@@ -1,5 +1,7 @@
 # push_swap visualizer
 
+> **Note:** This visualizer was built specifically for [yubinex/push_swap](https://github.com/yubinex/push_swap) and simulates the algorithms used in that implementation. It is not a general-purpose push_swap visualizer.
+
 An interactive browser-based visualizer for push_swap algorithms.
 **[Live demo →](https://yubinex.github.io/push_swap_viz/)**
 
